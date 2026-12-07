@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { X, ShoppingCart, CheckCircle2 } from 'lucide-react';
 
 import { envoyerCommande } from '@/services/commandeService';
+import {
+  formaterFCFA,
+  obtenirNomProduit,
+  obtenirPrixNumerique,
+} from '@/utils/produitHelper';
 
 export default function FormulaireCommande({
   ouvert,
@@ -22,13 +27,25 @@ export default function FormulaireCommande({
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
 
+  const resumePanier = useMemo(() => {
+    const items = Array.isArray(panier) ? panier : [];
+    const sansPrix = items.filter((item) => obtenirPrixNumerique(item) === null);
+    const totalChiffre = items.reduce((somme, item) => {
+      const pu = obtenirPrixNumerique(item);
+      if (pu === null) return somme;
+      return somme + pu * (Number(item.quantite) || 1);
+    }, 0);
+
+    return {
+      totalChiffre,
+      nbSansPrix: sansPrix.length,
+      contientSansPrix: sansPrix.length > 0,
+    };
+  }, [panier]);
+
   if (!ouvert) {
     return null;
   }
-
-  // =========================================================
-  // MODIFICATION DES CHAMPS
-  // =========================================================
 
   const modifier = (champ, valeur) => {
     setFormulaire((ancien) => ({
@@ -38,10 +55,6 @@ export default function FormulaireCommande({
 
     setErreur('');
   };
-
-  // =========================================================
-  // CHANGEMENT DE TYPE CLIENT
-  // =========================================================
 
   const changerTypeClient = (type) => {
     setTypeClient(type);
@@ -55,17 +68,13 @@ export default function FormulaireCommande({
     }
   };
 
-  // =========================================================
-  // VALIDATION + ENVOI
-  // =========================================================
-
   const soumettre = async (event) => {
     event.preventDefault();
 
     setErreur('');
     setConfirmation(null);
 
-    if (panier.length === 0) {
+    if (!Array.isArray(panier) || panier.length === 0) {
       setErreur('Votre panier est vide.');
       return;
     }
@@ -106,15 +115,23 @@ export default function FormulaireCommande({
           typeClient === 'entreprise' ? formulaire.raison_sociale.trim() : null,
         email: formulaire.email.trim(),
         telephone: formulaire.telephone.trim(),
-        items: panier.map((item) => ({
-          product_id: item.id,
-          quantite: item.quantite,
-        })),
+        items: panier.map((item) => {
+          const pu = obtenirPrixNumerique(item);
+          return {
+            product_id: item.id,
+            designation: obtenirNomProduit(item),
+            quantite: Number(item.quantite) || 1,
+            prix_unitaire: pu,
+            sur_devis: pu === null,
+          };
+        }),
       });
 
       setConfirmation({
         reference: reponse?.reference ?? null,
-        message: reponse?.message || 'Votre demande a bien été enregistrée.',
+        message:
+          reponse?.message ||
+          'Votre demande a bien été enregistrée. Nous vous contacterons avec la disponibilité et les prix.',
       });
 
       if (onSucces) {
@@ -123,10 +140,15 @@ export default function FormulaireCommande({
     } catch (error) {
       console.error('Erreur commande :', error);
 
-      const message =
-        error?.response?.data?.message ||
-        error?.message ||
-        'Impossible d’envoyer votre demande. Veuillez réessayer.';
+      const estTimeout =
+        error?.code === 'ECONNABORTED' ||
+        /timeout/i.test(String(error?.message || ''));
+
+      const message = estTimeout
+        ? 'La requête a mis trop de temps à répondre. Vérifiez la connexion au serveur puis réessayez.'
+        : error?.response?.data?.message ||
+          error?.message ||
+          'Impossible d’envoyer votre demande. Veuillez réessayer.';
 
       setErreur(message);
     } finally {
@@ -146,15 +168,9 @@ export default function FormulaireCommande({
         : 'border-forest-100 text-slate-muted hover:border-forest-200'
     }`;
 
-  // =========================================================
-  // AFFICHAGE
-  // =========================================================
-
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <div className="max-h-[95vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white shadow-2xl">
-        {/* EN-TÊTE */}
-
         <div className="flex items-start justify-between border-b border-forest-100 px-6 py-5">
           <div className="flex items-start gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-forest-50">
@@ -167,8 +183,8 @@ export default function FormulaireCommande({
               </h2>
 
               <p className="mt-1 text-sm leading-relaxed text-slate-muted">
-                Renseignez vos coordonnées. Nous vous communiquerons la
-                disponibilité et les prix par email.
+                Renseignez vos coordonnées. Total articles avec prix :{' '}
+                <strong>{formaterFCFA(resumePanier.totalChiffre)}</strong>.
               </p>
             </div>
           </div>
@@ -183,8 +199,6 @@ export default function FormulaireCommande({
             <X size={21} />
           </button>
         </div>
-
-        {/* CONFIRMATION */}
 
         {confirmation ? (
           <div className="px-6 py-8 text-center">
@@ -221,8 +235,6 @@ export default function FormulaireCommande({
             </button>
           </div>
         ) : (
-          /* FORMULAIRE */
-
           <form onSubmit={soumettre} className="space-y-5 px-6 py-6">
             {erreur && (
               <div
@@ -233,7 +245,12 @@ export default function FormulaireCommande({
               </div>
             )}
 
-            {/* TYPE CLIENT */}
+            {resumePanier.contientSansPrix && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                Produits sur devis non inclus dans le total ({resumePanier.nbSansPrix}{' '}
+                article{resumePanier.nbSansPrix > 1 ? 's' : ''} sur devis).
+              </div>
+            )}
 
             <div>
               <label className={classeLabel}>Vous êtes</label>
@@ -257,12 +274,10 @@ export default function FormulaireCommande({
               </div>
             </div>
 
-            {/* RAISON SOCIALE */}
-
             {typeClient === 'entreprise' && (
               <div>
                 <label htmlFor="commande-raison-sociale" className={classeLabel}>
-                  Nom commercial / raison sociale
+                  Nom commercial / Raison sociale
                 </label>
 
                 <input
@@ -278,8 +293,6 @@ export default function FormulaireCommande({
               </div>
             )}
 
-            {/* NOM */}
-
             <div>
               <label htmlFor="commande-nom" className={classeLabel}>
                 {typeClient === 'entreprise'
@@ -292,16 +305,10 @@ export default function FormulaireCommande({
                 type="text"
                 value={formulaire.nom}
                 onChange={(event) => modifier('nom', event.target.value)}
-                placeholder={
-                  typeClient === 'entreprise'
-                    ? 'Ex. Jean Dupont'
-                    : 'Ex. Armelle Assogba'
-                }
+                placeholder="Votre nom complet"
                 className={classeInput}
               />
             </div>
-
-            {/* EMAIL */}
 
             <div>
               <label htmlFor="commande-email" className={classeLabel}>
@@ -319,8 +326,6 @@ export default function FormulaireCommande({
               />
             </div>
 
-            {/* TÉLÉPHONE */}
-
             <div>
               <label htmlFor="commande-telephone" className={classeLabel}>
                 Numéro de téléphone
@@ -332,20 +337,10 @@ export default function FormulaireCommande({
                 inputMode="tel"
                 value={formulaire.telephone}
                 onChange={(event) => modifier('telephone', event.target.value)}
-                placeholder="+229 64 54 99 59"
+                placeholder="+229 01 64 54 99 59"
                 className={classeInput}
               />
             </div>
-
-            {/* NOTE */}
-
-            <p className="text-xs leading-relaxed text-slate-muted">
-              Après validation, votre commande sera enregistrée et vous
-              recevrez un email de confirmation. Notre équipe vérifiera ensuite
-              la disponibilité des articles et vous communiquera les prix.
-            </p>
-
-            {/* BOUTONS */}
 
             <div className="flex gap-3 pt-1">
               <button

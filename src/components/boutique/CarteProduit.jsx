@@ -6,39 +6,68 @@ import {
   PackageCheck,
   Tag,
   Layers3,
+  Copy,
+  Check,
 } from 'lucide-react';
+import {
+  aUnPrix,
+  construireUrlProduit,
+  formaterFCFA,
+  obtenirDescriptionProduit,
+  obtenirNomProduit,
+  obtenirPrixNumerique,
+  obtenirUrlImageProduit,
+} from '@/utils/produitHelper';
 
-export default function CarteProduit({ produit, onAjouterPanier }) {
-  const [detailsOuverts, setDetailsOuverts] = useState(false);
+export default function CarteProduit({
+  produit,
+  onAjouterPanier,
+  onOuvrirProduit,
+  onFermerProduit,
+  modalForceOuvert = false,
+}) {
+  const [modalInterneOuvert, setModalInterneOuvert] = useState(false);
+  const [lienCopie, setLienCopie] = useState(false);
 
-  // Correction : Nettoie les éventuels préfixes "storage/" ou "/" en trop pour éviter les doublons
-  const cleanPhotoPath = produit.photo
-    ? produit.photo.replace(/^\/?(storage\/)+/, '')
-    : null;
+  if (!produit) return null;
 
-  const imageUrl = cleanPhotoPath
-    ? `${import.meta.env.VITE_BACKEND_URL}/storage/${cleanPhotoPath}`
-    : null;
+  const estOuvert = Boolean(modalForceOuvert || modalInterneOuvert);
+
+  const nomProduit = obtenirNomProduit(produit);
+  const imageUrl = obtenirUrlImageProduit(produit);
+  const descriptionAffichee = obtenirDescriptionProduit(produit);
+  const prixNumerique = obtenirPrixNumerique(produit);
+  const produitAvecPrix = aUnPrix(produit);
+
+  const affichagePrix = produitAvecPrix
+    ? formaterFCFA(prixNumerique)
+    : 'Sur devis';
 
   const sousCategorie = produit.sous_categorie;
   const categorie = sousCategorie?.category;
+  const estDisponible = Boolean(produit.stock ?? produit.disponible ?? true);
 
-  const descriptionComplete = String(produit.description ?? '').trim();
-  const descriptionAffichee =
-    descriptionComplete || 'Aucune description disponible pour ce produit.';
+  const ouvrirModal = () => {
+    setModalInterneOuvert(true);
+    onOuvrirProduit?.(produit);
+  };
 
-  // Remplacement du prix par "Sur devis"
-  const prix = 'Sur devis';
+  const fermerModal = () => {
+    setModalInterneOuvert(false);
+    setLienCopie(false);
+    onFermerProduit?.();
+  };
 
-  // Fermer la fiche avec Échap et bloquer le défilement derrière la fenêtre.
   useEffect(() => {
-    if (!detailsOuverts) return undefined;
+    if (!estOuvert) return undefined;
 
     const ancienOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const fermerAvecEchap = (event) => {
-      if (event.key === 'Escape') setDetailsOuverts(false);
+      if (event.key === 'Escape') {
+        fermerModal();
+      }
     };
 
     document.addEventListener('keydown', fermerAvecEchap);
@@ -47,14 +76,43 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
       document.body.style.overflow = ancienOverflow;
       document.removeEventListener('keydown', fermerAvecEchap);
     };
-  }, [detailsOuverts]);
+  }, [estOuvert]);
 
-  const ajouterDepuisModal = () => {
-    onAjouterPanier?.(produit);
-    setDetailsOuverts(false);
+  const copierLienProduit = async () => {
+    const urlDirecte = construireUrlProduit(produit);
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(urlDirecte);
+      } else {
+        const inputTemp = document.createElement('input');
+        inputTemp.value = urlDirecte;
+        inputTemp.setAttribute('readonly', '');
+        inputTemp.style.position = 'absolute';
+        inputTemp.style.left = '-9999px';
+        document.body.appendChild(inputTemp);
+        inputTemp.select();
+        document.execCommand('copy');
+        document.body.removeChild(inputTemp);
+      }
+      setLienCopie(true);
+      setTimeout(() => setLienCopie(false), 2500);
+    } catch {
+      setLienCopie(false);
+    }
   };
 
-  // Logo PLANETECH affiché sur les images du catalogue et de la fiche.
+  const ajouterDepuisCarte = () => {
+    if (!estDisponible) return;
+    onAjouterPanier?.(produit);
+  };
+
+  const ajouterDepuisModal = () => {
+    if (!estDisponible) return;
+    onAjouterPanier?.(produit);
+    fermerModal();
+  };
+
   const LogoPlanetech = ({ className = '' }) => (
     <div
       className={`absolute left-3 top-3 z-10 flex items-center justify-center ${className}`}
@@ -72,19 +130,21 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
 
   return (
     <>
-     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
+      <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
         {/* Visuel du produit */}
         <div className="relative h-52 w-full overflow-hidden bg-emerald-50">
           {imageUrl ? (
             <img
               src={imageUrl}
-              alt={produit.name || 'Produit PLANETECH'}
+              alt={nomProduit}
               loading="lazy"
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               onError={(event) => {
-                console.warn("Erreur de chargement pour l'image :", imageUrl);
                 event.currentTarget.style.display = 'none';
-                const fallback = event.currentTarget.parentElement?.querySelector('[data-photo-fallback]');
+                const fallback =
+                  event.currentTarget.parentElement?.querySelector(
+                    '[data-photo-fallback]'
+                  );
                 fallback?.classList.remove('hidden');
               }}
             />
@@ -99,21 +159,18 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
             Photo non disponible
           </div>
 
-          {/* Logo PLANETECH dans le coin supérieur gauche */}
           <LogoPlanetech />
 
-          {/* Catégorie placée en bas à gauche */}
           {categorie?.nom && (
             <span className="absolute bottom-3 left-3 z-10 rounded-full border border-white/70 bg-white/95 px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-sm backdrop-blur">
               {categorie.nom}
             </span>
           )}
 
-          {/* Bouton de fiche technique */}
           <button
             type="button"
-            onClick={() => setDetailsOuverts(true)}
-            aria-label={`Voir la fiche technique de ${produit.name}`}
+            onClick={ouvrirModal}
+            aria-label={`Voir la fiche technique de ${nomProduit}`}
             title="Voir la fiche technique"
             className="absolute right-3 top-3 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-emerald-800 shadow-lg transition-all duration-300 hover:bg-emerald-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-700 md:h-auto md:w-auto md:gap-2 md:px-4 md:py-2.5 md:translate-y-2 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100"
           >
@@ -133,44 +190,42 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
           )}
 
           <h3 className="text-lg font-bold leading-snug text-emerald-950">
-            {produit.name}
+            {nomProduit}
           </h3>
 
-          <div className="mt-5 flex items-center justify-between gap-1 border-t border-emerald-100 pt-4">
-            <div>
-              <span className="text-base font-bold text-emerald-800">
-                {prix}
-              </span>
-            </div>
+          <div className="mt-5 flex items-center justify-between gap-2 border-t border-emerald-100 pt-4">
+            <span className="text-base font-bold text-emerald-800">
+              {affichagePrix}
+            </span>
 
             <span
               className={
-                produit.stock
+                estDisponible
                   ? 'rounded-full bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700'
                   : 'rounded-full bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-600'
               }
             >
-              {produit.stock ? 'En stock' : 'Sur commande'}
+              {estDisponible ? 'En stock' : 'Sur commande'}
             </span>
           </div>
 
           <button
             type="button"
-            onClick={() => onAjouterPanier?.(produit)}
-            disabled={!produit.stock}
+            onClick={ajouterDepuisCarte}
+            disabled={!estDisponible}
             className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-300 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-gray-300"
           >
             <ShoppingCart size={18} strokeWidth={2} />
-            {produit.stock ? 'Ajouter au panier' : 'Indisponible'}
+            {estDisponible ? 'Ajouter au panier' : 'Indisponible'}
           </button>
         </div>
       </article>
 
-      {/* Fiche technique */}
-      {detailsOuverts && (
+      {/* Modal fiche technique */}
+      {estOuvert && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6"
-          onClick={() => setDetailsOuverts(false)}
+          onClick={fermerModal}
           role="presentation"
         >
           <section
@@ -195,14 +250,14 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
                     id={`produit-titre-${produit.id ?? 'fiche'}`}
                     className="mt-1 truncate text-lg font-bold sm:text-xl"
                   >
-                    {produit.name}
+                    {nomProduit}
                   </h2>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => setDetailsOuverts(false)}
+                onClick={fermerModal}
                 aria-label="Fermer la fiche technique"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
               >
@@ -210,16 +265,16 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
               </button>
             </header>
 
-            {/* Corps : produit à gauche, détails à droite */}
+            {/* Corps */}
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="grid grid-cols-1 lg:grid-cols-2">
-                {/* Colonne gauche : visuel et identité du produit */}
+                {/* Colonne gauche */}
                 <div className="border-b border-emerald-100 bg-gradient-to-b from-emerald-50 to-white p-5 sm:p-7 lg:border-b-0 lg:border-r">
                   <div className="relative flex min-h-[230px] items-center justify-center overflow-hidden rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:min-h-[320px]">
                     {imageUrl ? (
                       <img
                         src={imageUrl}
-                        alt={produit.name || 'Photo du produit'}
+                        alt={nomProduit}
                         className="max-h-[360px] w-full object-contain"
                         onError={(event) => {
                           event.currentTarget.style.display = 'none';
@@ -241,7 +296,6 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
                       Photo non disponible
                     </div>
 
-                    {/* Logo PLANETECH sur l'image de la fiche technique */}
                     <LogoPlanetech />
                   </div>
 
@@ -250,7 +304,7 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
                       Produit sélectionné
                     </p>
                     <h3 className="mt-1 text-xl font-extrabold leading-tight text-emerald-950 sm:text-2xl">
-                      {produit.name}
+                      {nomProduit}
                     </h3>
                   </div>
 
@@ -258,10 +312,10 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Prix indicatif
+                        {produitAvecPrix ? 'Prix unitaire' : 'Tarification'}
                       </p>
                       <p className="mt-1 text-xl font-extrabold text-emerald-800">
-                        {prix}
+                        {affichagePrix}
                       </p>
                     </div>
 
@@ -271,19 +325,40 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
                       </p>
                       <span
                         className={`mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${
-                          produit.stock
+                          estDisponible
                             ? 'bg-green-50 text-green-700'
                             : 'bg-slate-100 text-slate-600'
                         }`}
                       >
                         <span
                           className={`h-2 w-2 rounded-full ${
-                            produit.stock ? 'bg-green-500' : 'bg-slate-400'
+                            estDisponible ? 'bg-green-500' : 'bg-slate-400'
                           }`}
                         />
-                        {produit.stock ? 'En stock' : 'Sur commande'}
+                        {estDisponible ? 'En stock' : 'Sur commande'}
                       </span>
                     </div>
+                  </div>
+
+                  {/* Copier le lien direct du produit */}
+                  <div className="mt-4 flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      onClick={copierLienProduit}
+                      className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-4 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-50"
+                    >
+                      {lienCopie ? (
+                        <>
+                          <Check size={15} className="text-green-600" />
+                          <span>Lien copié</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={15} />
+                          <span>Copier le lien</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
 
@@ -353,16 +428,6 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
                       </p>
                     </div>
                   </div>
-
-                  <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4">
-                    <p className="text-xs font-bold text-slate-800">
-                      Besoin d’informations complémentaires ?
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                      Notre équipe peut vous accompagner pour confirmer les
-                      informations, la disponibilité et le prix du matériel.
-                    </p>
-                  </div>
                 </div>
               </div>
             </div>
@@ -371,7 +436,7 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
             <footer className="flex shrink-0 flex-col-reverse gap-3 border-t border-emerald-100 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-4">
               <button
                 type="button"
-                onClick={() => setDetailsOuverts(false)}
+                onClick={fermerModal}
                 className="inline-flex items-center justify-center rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
               >
                 Fermer la fiche
@@ -380,11 +445,11 @@ export default function CarteProduit({ produit, onAjouterPanier }) {
               <button
                 type="button"
                 onClick={ajouterDepuisModal}
-                disabled={!produit.stock}
+                disabled={!estDisponible}
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-800 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
               >
                 <ShoppingCart size={18} />
-                {produit.stock ? 'Ajouter au panier' : 'Indisponible'}
+                {estDisponible ? 'Ajouter au panier' : 'Indisponible'}
               </button>
             </footer>
           </section>

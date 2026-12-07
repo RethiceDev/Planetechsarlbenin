@@ -7,7 +7,7 @@ export const ENTREPRISE = {
   baseline: 'Technologies, télécommunications et services',
   ville: 'Cotonou, Bénin',
   adresse: '04 BP 0625 Cotonou, Houéyiho',
-  telephones: ['+229 01 64 54 99 59', '+229 01 97 89 29 82', '+229 01 64 54 99 59'],
+  telephones: ['+229 01 64 54 99 59', '+229 01 68 68 18 85', '+229 01 64 54 99 59'],
   email: 'planetechsarlbenin@gmail.com',
   horaires: 'Lundi – Samedi · 8h00 – 18h00',
 };

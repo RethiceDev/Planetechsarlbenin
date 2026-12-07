@@ -1,16 +1,10 @@
 import { api, USE_MOCK_API } from './api';
 import { PRODUITS } from '@/data/produits';
+import { extraireIdDepuisParamProduit, genererSlugProduit } from '@/utils/produitHelper';
 
 export const PRODUITS_PAR_PAGE = 24;
 
-/**
- * Normalise une réponse paginée Laravel en un objet simple :
- * {
- *   produits, page, derniere, total, parPage, liens
- * }
- */
 function normaliserPagination(payload, pageDemandee, parPageDemande) {
-  // Cas où l'API renverrait un simple tableau (sans pagination)
   if (Array.isArray(payload)) {
     return {
       produits: payload,
@@ -32,19 +26,6 @@ function normaliserPagination(payload, pageDemandee, parPageDemande) {
   };
 }
 
-/**
- * Liste paginée et filtrée des produits.
- *
- * GET /api/produits?category_id=X&sous_categorie_id=Y&search=...&page=N
- *
- * @param {Object}  options
- * @param {number}  [options.page=1]
- * @param {number}  [options.parPage=24]
- * @param {string|number|null} [options.categorieId]
- * @param {string|number|null} [options.sousCategorieId]
- * @param {string}  [options.recherche]
- * @param {AbortSignal} [options.signal]
- */
 export async function listerProduits({
   page = 1,
   parPage = PRODUITS_PAR_PAGE,
@@ -53,7 +34,6 @@ export async function listerProduits({
   recherche = '',
   signal,
 } = {}) {
-  // ---------------- MODE MOCK ----------------
   if (USE_MOCK_API) {
     await new Promise((resolve) => setTimeout(resolve, 300));
 
@@ -79,7 +59,7 @@ export async function listerProduits({
         return true;
       }
 
-      return [produit.name, produit.description, sousCat?.nom, cat?.nom]
+      return [produit.name, produit.nom, produit.description, sousCat?.nom, cat?.nom]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -100,7 +80,6 @@ export async function listerProduits({
     };
   }
 
-  // ---------------- MODE API ----------------
   const params = { page, per_page: parPage };
 
   if (categorieId) params.category_id = categorieId;
@@ -112,13 +91,6 @@ export async function listerProduits({
   return normaliserPagination(data, page, parPage);
 }
 
-/**
- * Toutes les catégories avec leurs sous-catégories (un seul appel).
- *
- * GET /api/categories
- *
- * Retour : [{ id, nom, sous_categories: [{ id, nom, category_id }] }]
- */
 export async function listerCategories({ signal } = {}) {
   if (USE_MOCK_API) {
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -163,18 +135,39 @@ export async function listerCategories({ signal } = {}) {
 }
 
 /**
- * Détail d'un produit.
- *
+ * Récupère un produit par ID ou slug-ID sans planter s'il est introuvable.
  * GET /api/produits/{id}
  */
-export async function obtenirProduit(id) {
+export async function obtenirProduit(identifiant, { signal } = {}) {
+  if (!identifiant) return null;
+
+  const idNumerique = extraireIdDepuisParamProduit(identifiant);
+
   if (USE_MOCK_API) {
     return (
-      PRODUITS.find((produit) => produit.id === Number(id)) || null
+      PRODUITS.find(
+        (produit) =>
+          (idNumerique !== null && Number(produit.id) === idNumerique) ||
+          genererSlugProduit(produit) === String(identifiant)
+      ) || null
     );
   }
 
-  const { data } = await api.get(`/produits/${id}`);
+  if (idNumerique === null) {
+    return null;
+  }
 
-  return data?.data ?? data;
+  try {
+    const { data } = await api.get(`/produits/${idNumerique}`, { signal });
+    const produit = data?.data ?? data;
+    if (!produit || typeof produit !== 'object' || !produit.id) {
+      return null;
+    }
+    return produit;
+  } catch (error) {
+    if (error?.response?.status === 404) {
+      return null;
+    }
+    throw error;
+  }
 }
