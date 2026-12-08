@@ -175,7 +175,7 @@ export default function EnTete() {
             "
           >
             {/* COMMANDE PAR LISTE */}
-            <button
+            {/* <button
               type="button"
               onClick={ouvrirListe}
               className="
@@ -208,7 +208,7 @@ export default function EnTete() {
                 <path d="M11 2L4 11h5l-1 7 7-9h-5l1-7z" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               Faire une demande de commande
-            </button>
+            </button> */}
 
             <Bouton
               to="/contact"
@@ -309,41 +309,40 @@ export default function EnTete() {
                 </NavLink>
               ))}
 
-              {/* COMMANDER PAR LISTE */}
-              <button
-                type="button"
-                onClick={ouvrirListe}
-                className="
-                  mt-4
-                  flex
-                  w-full
-                  items-center
-                  justify-center
-                  gap-2
-                  rounded-lg
-                  border
-                  border-forest-700
-                  px-4
-                  py-2.5
-                  text-sm
-                  font-semibold
-                  text-forest-700
-                  hover:bg-forest-50
-                "
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  aria-hidden="true"
+              {/* <button
+                  type="button"
+                  onClick={ouvrirListe}
+                  className="
+                    mt-4
+                    flex
+                    w-full
+                    items-center
+                    justify-center
+                    gap-2
+                    rounded-lg
+                    border
+                    border-forest-700
+                    px-4
+                    py-2.5
+                    text-sm
+                    font-semibold
+                    text-forest-700
+                    hover:bg-forest-50
+                  "
                 >
-                  <path d="M11 2L4 11h5l-1 7 7-9h-5l1-7z" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                Faire une demande de commande
-              </button>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    aria-hidden="true"
+                  >
+                    <path d="M11 2L4 11h5l-1 7 7-9h-5l1-7z" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  Faire une demande de commande
+                </button> */}
 
               {/* DEMANDER UN DEVIS */}
               <Bouton
