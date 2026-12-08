@@ -39,9 +39,13 @@ export default function EnTete() {
             w-full
             min-h-[88px]
             items-center
-            gap-3
-            xl:gap-4
-            px-3
+            gap-4
+            xl:gap-6
+            px-5
+            sm:px-8
+            lg:px-12
+            xl:px-16
+            2xl:px-20
             py-2
             lg:min-h-[96px]
           "
@@ -122,9 +126,9 @@ export default function EnTete() {
               flex-1
               items-center
               justify-center
-              gap-4
-              xl:gap-6
-              2xl:gap-8
+              gap-5
+              xl:gap-7
+              2xl:gap-9
               min-w-0
               lg:flex
             "
@@ -171,6 +175,7 @@ export default function EnTete() {
               shrink-0
               items-center
               gap-3
+              xl:gap-4
               lg:flex
             "
           >
@@ -285,7 +290,8 @@ export default function EnTete() {
                 flex
                 w-full
                 flex-col
-                px-3
+                px-5
+                sm:px-8
                 py-3
               "
               aria-label="Navigation mobile"
@@ -308,41 +314,6 @@ export default function EnTete() {
                   {lien.libelle}
                 </NavLink>
               ))}
-
-              {/* <button
-                  type="button"
-                  onClick={ouvrirListe}
-                  className="
-                    mt-4
-                    flex
-                    w-full
-                    items-center
-                    justify-center
-                    gap-2
-                    rounded-lg
-                    border
-                    border-forest-700
-                    px-4
-                    py-2.5
-                    text-sm
-                    font-semibold
-                    text-forest-700
-                    hover:bg-forest-50
-                  "
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    aria-hidden="true"
-                  >
-                    <path d="M11 2L4 11h5l-1 7 7-9h-5l1-7z" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  Faire une demande de commande
-                </button> */}
 
               {/* DEMANDER UN DEVIS */}
               <Bouton
