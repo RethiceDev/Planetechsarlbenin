@@ -1,4 +1,39 @@
+export const NUMERO_WHATSAPP_PLANETEK = '2290168681885';
+
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '');
+
+/**
+ * Nettoie un numéro de téléphone / WhatsApp pour wa.me (chiffres uniquement, indicatif 229 par défaut au Bénin).
+ */
+export function normaliserNumeroWhatsApp(numero, indicatifDefaut = '229') {
+  const chiffres = String(numero ?? '').replace(/\D+/g, '');
+  if (!chiffres) return '';
+
+  // Numéro local béninois à 8 chiffres ou 10 chiffres (ex. 01xxxxxxxx) -> préfixe 229
+  if (chiffres.length === 8) {
+    return `${indicatifDefaut}${chiffres}`;
+  }
+  if (chiffres.length === 10 && chiffres.startsWith('01')) {
+    return `${indicatifDefaut}${chiffres}`;
+  }
+
+  return chiffres;
+}
+
+/**
+ * Construit un lien https://wa.me/... propre avec message encodé.
+ */
+export function construireLienWhatsApp(numeroBrut, message) {
+  const numero = normaliserNumeroWhatsApp(numeroBrut);
+  const texte = String(message ?? '').trim();
+  if (!numero) return '';
+  if (!texte) return `https://wa.me/${numero}`;
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`;
+}
+
+export function construireLienWhatsAppPlanetech(message) {
+  return construireLienWhatsApp(NUMERO_WHATSAPP_PLANETEK, message);
+}
 
 /**
  * Génère un slug lisible à partir du nom d'un produit.
@@ -17,7 +52,7 @@ export function genererSlugProduit(produit) {
 }
 
 /**
- * Extrait l'ID numérique d'un paramètre ?produit=onduleur-1000va-6 ou ?produit=6
+ * Extrait l'ID numérique d'un paramètre ?produit=onduleur-1000va-6 ou ?produit=6.
  */
 export function extraireIdDepuisParamProduit(param) {
   if (!param) return null;
@@ -31,7 +66,7 @@ export function extraireIdDepuisParamProduit(param) {
 }
 
 /**
- * Retourne le prix numérique valide (> 0) ou null si "sur devis" / absent / 0.
+ * Retourne le prix numérique valide (> 0) ou null si "Prix sur devis" / absent / 0.
  */
 export function obtenirPrixNumerique(produit) {
   if (!produit || typeof produit !== 'object') return null;
@@ -128,66 +163,74 @@ export function slugifierTexte(texte, fallback = 'element') {
 }
 
 /**
- * Prépare les données de pro forma / récapitulatif pour le système & le tableau de bord Laravel.
+ * Génère le message WhatsApp structuré pour une commande ou une demande de devis.
  */
-export function genererProFormaTexte(panier = []) {
+/**
+ * Génère le message WhatsApp structuré pour une commande ou une demande de devis.
+ */
+export function construireMessageCommandeWhatsApp({
+  panier = [],
+  nom = '',
+  quartier = '',
+  whatsapp = '',
+  reference = '',
+}) {
   const items = Array.isArray(panier) ? panier : [];
   const avecPrix = items.filter((item) => aUnPrix(item));
   const sansPrix = items.filter((item) => !aUnPrix(item));
 
-  const sousTotalChiffre = avecPrix.reduce(
-    (somme, item) =>
-      somme + obtenirPrixNumerique(item) * (Number(item.quantite) || 1),
-    0
-  );
+  const totalAvecPrix = avecPrix.reduce((somme, item) => {
+    const qte = Math.max(1, Number(item.quantite) || 1);
+    const pu = obtenirPrixNumerique(item);
+    return somme + pu * qte;
+  }, 0);
 
-  const dateStr = new Date().toLocaleDateString('fr-FR');
-  const ref = `PF-PLT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+  const lignes = ['🌐 Commande depuis le site web (planetechsarl.com)'];
 
-  const lignes = [
-    '========================================',
-    'FACTURE PRO FORMA — PLANETECH SARL',
-    '========================================',
-    `Référence : ${ref}`,
-    `Date : ${dateStr}`,
-    '----------------------------------------',
-  ];
-
-  if (avecPrix.length > 0) {
-    lignes.push('ARTICLES AVEC PRIX :');
-    avecPrix.forEach((item) => {
-      const qte = Number(item.quantite) || 1;
-      const pu = obtenirPrixNumerique(item);
-      const totalLigne = pu * qte;
-      lignes.push(
-        `• ${obtenirNomProduit(item)} x${qte} — PU: ${formaterFCFA(pu)} | Total: ${formaterFCFA(totalLigne)}`
-      );
-    });
-    lignes.push('----------------------------------------');
-  }
-
-  if (sansPrix.length > 0) {
-    lignes.push('ARTICLES SUR DEVIS :');
+  // Cas 1 : uniquement des produits sur devis
+  if (avecPrix.length === 0 && sansPrix.length > 0) {
+    lignes.push('Bonjour PLANETECH Sarl, je veux un devis pour :');
     sansPrix.forEach((item) => {
-      const qte = Number(item.quantite) || 1;
-      lignes.push(`• ${obtenirNomProduit(item)} x${qte} — Sur devis`);
+      const qte = Math.max(1, Number(item.quantite) || 1);
+      lignes.push(`- ${qte}x ${obtenirNomProduit(item)} (Prix sur devis)`);
     });
-    lignes.push('----------------------------------------');
+  } else {
+    lignes.push('Bonjour PLANETECH Sarl, je veux commander :');
+
+    if (avecPrix.length > 0) {
+      lignes.push('✅ PRODUITS AVEC PRIX :');
+      avecPrix.forEach((item) => {
+        const qte = Math.max(1, Number(item.quantite) || 1);
+        const pu = obtenirPrixNumerique(item);
+        const totalLigne = pu * qte;
+        lignes.push(
+          `- ${qte}x ${obtenirNomProduit(item)} = ${formaterFCFA(totalLigne)}`
+        );
+      });
+      lignes.push(`Total : ${formaterFCFA(totalAvecPrix)}`);
+    }
+
+    if (sansPrix.length > 0) {
+      lignes.push('❓ PRODUITS SUR DEVIS :');
+      sansPrix.forEach((item) => {
+        const qte = Math.max(1, Number(item.quantite) || 1);
+        lignes.push(`- ${qte}x ${obtenirNomProduit(item)}`);
+      });
+    }
   }
 
-  lignes.push(`TOTAL ARTICLES AVEC PRIX : ${formaterFCFA(sousTotalChiffre)}`);
-  if (sansPrix.length > 0) {
-    lignes.push('Produits sur devis non inclus dans le total');
+  if (reference) {
+    lignes.push(`Référence : ${reference}`);
   }
-  lignes.push('========================================');
-  lignes.push('PLANETECH SARL — Cotonou, Bénin');
+  if (nom.trim()) {
+    lignes.push(`Mon nom : ${nom.trim()}`);
+  }
+  if (quartier.trim()) {
+    lignes.push(`Mon quartier : ${quartier.trim()}`);
+  }
+  if (whatsapp.trim()) {
+    lignes.push(`Mon numéro WhatsApp : ${whatsapp.trim()}`);
+  }
 
-  return {
-    ref,
-    dateStr,
-    avecPrix,
-    sansPrix,
-    sousTotalChiffre,
-    texte: lignes.join('\n'),
-  };
+  return lignes.join('\n');
 }

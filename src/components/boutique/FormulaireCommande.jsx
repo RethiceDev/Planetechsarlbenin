@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import { X, ShoppingCart, CheckCircle2 } from 'lucide-react';
+import { X, MessageCircle, CheckCircle2 } from 'lucide-react';
 
 import { envoyerCommande } from '@/services/commandeService';
 import {
+  aUnPrix,
+  construireLienWhatsAppPlanetech,
+  construireMessageCommandeWhatsApp,
   formaterFCFA,
   obtenirNomProduit,
   obtenirPrixNumerique,
@@ -14,13 +17,10 @@ export default function FormulaireCommande({
   onFermer,
   onSucces,
 }) {
-  const [typeClient, setTypeClient] = useState('particulier');
-
   const [formulaire, setFormulaire] = useState({
     nom: '',
-    raison_sociale: '',
-    email: '',
-    telephone: '',
+    quartier: '',
+    whatsapp: '',
   });
 
   const [erreur, setErreur] = useState('');
@@ -29,17 +29,21 @@ export default function FormulaireCommande({
 
   const resumePanier = useMemo(() => {
     const items = Array.isArray(panier) ? panier : [];
-    const sansPrix = items.filter((item) => obtenirPrixNumerique(item) === null);
-    const totalChiffre = items.reduce((somme, item) => {
+    const avecPrix = items.filter((item) => aUnPrix(item));
+    const sansPrix = items.filter((item) => !aUnPrix(item));
+
+    const totalChiffre = avecPrix.reduce((somme, item) => {
       const pu = obtenirPrixNumerique(item);
       if (pu === null) return somme;
-      return somme + pu * (Number(item.quantite) || 1);
+      return somme + pu * Math.max(1, Number(item.quantite) || 1);
     }, 0);
 
     return {
       totalChiffre,
+      nbAvecPrix: avecPrix.length,
       nbSansPrix: sansPrix.length,
       contientSansPrix: sansPrix.length > 0,
+      uniquementSurDevis: avecPrix.length === 0 && sansPrix.length > 0,
     };
   }, [panier]);
 
@@ -52,20 +56,7 @@ export default function FormulaireCommande({
       ...ancien,
       [champ]: valeur,
     }));
-
     setErreur('');
-  };
-
-  const changerTypeClient = (type) => {
-    setTypeClient(type);
-    setErreur('');
-
-    if (type === 'particulier') {
-      setFormulaire((ancien) => ({
-        ...ancien,
-        raison_sociale: '',
-      }));
-    }
   };
 
   const soumettre = async (event) => {
@@ -80,80 +71,88 @@ export default function FormulaireCommande({
     }
 
     if (!formulaire.nom.trim()) {
-      setErreur(
-        typeClient === 'entreprise'
-          ? 'Veuillez renseigner le nom du responsable ou du contact.'
-          : 'Veuillez renseigner votre nom et prénom.'
-      );
+      setErreur('Veuillez renseigner votre nom complet.');
       return;
     }
 
-    if (typeClient === 'entreprise' && !formulaire.raison_sociale.trim()) {
-      setErreur(
-        'Veuillez renseigner le nom commercial ou la raison sociale de votre entreprise.'
-      );
+    if (!formulaire.quartier.trim()) {
+      setErreur('Veuillez renseigner votre adresse ou quartier.');
       return;
     }
 
-    if (!formulaire.email.trim()) {
-      setErreur('Veuillez renseigner votre adresse email.');
+    if (!formulaire.whatsapp.trim()) {
+      setErreur('Veuillez renseigner votre numéro WhatsApp.');
       return;
     }
 
-    if (!formulaire.telephone.trim()) {
-      setErreur('Veuillez renseigner votre numéro de téléphone.');
-      return;
-    }
+    const nomPropre = formulaire.nom.trim();
+    const quartierPropre = formulaire.quartier.trim();
+    const whatsappPropre = formulaire.whatsapp.trim();
+    const copiePanier = [...panier];
 
     setEnvoiEnCours(true);
 
+    let referenceCommande = null;
+
     try {
       const reponse = await envoyerCommande({
-        type_client: typeClient,
-        nom: formulaire.nom.trim(),
-        raison_sociale:
-          typeClient === 'entreprise' ? formulaire.raison_sociale.trim() : null,
-        email: formulaire.email.trim(),
-        telephone: formulaire.telephone.trim(),
-        items: panier.map((item) => {
+        type_client: 'particulier',
+        nom: nomPropre,
+        quartier: quartierPropre,
+        whatsapp: whatsappPropre,
+        telephone: whatsappPropre,
+        items: copiePanier.map((item) => {
           const pu = obtenirPrixNumerique(item);
           return {
-            product_id: item.id,
+            product_id: item.id ?? null,
             designation: obtenirNomProduit(item),
-            quantite: Number(item.quantite) || 1,
+            quantite: Math.max(1, Number(item.quantite) || 1),
             prix_unitaire: pu,
             sur_devis: pu === null,
           };
         }),
       });
-
-      setConfirmation({
-        reference: reponse?.reference ?? null,
-        message:
-          reponse?.message ||
-          'Votre demande a bien été enregistrée. Nous vous contacterons avec la disponibilité et les prix.',
-      });
-
-      if (onSucces) {
-        onSucces(reponse);
-      }
+      referenceCommande = reponse?.reference ?? null;
     } catch (error) {
-      console.error('Erreur commande :', error);
-
-      const estTimeout =
-        error?.code === 'ECONNABORTED' ||
-        /timeout/i.test(String(error?.message || ''));
-
-      const message = estTimeout
-        ? 'La requête a mis trop de temps à répondre. Vérifiez la connexion au serveur puis réessayez.'
-        : error?.response?.data?.message ||
-          error?.message ||
-          'Impossible d’envoyer votre demande. Veuillez réessayer.';
-
-      setErreur(message);
-    } finally {
-      setEnvoiEnCours(false);
+      console.warn('Enregistrement commande API :', error);
     }
+
+    const messageWhatsApp = construireMessageCommandeWhatsApp({
+      panier: copiePanier,
+      nom: nomPropre,
+      quartier: quartierPropre,
+      whatsapp: whatsappPropre,
+      reference: referenceCommande,
+    });
+
+    const lienWhatsApp = construireLienWhatsAppPlanetech(messageWhatsApp);
+
+    // Ouverture directe (évite le blocage pop-up après await)
+    if (lienWhatsApp) {
+      const popup = window.open(lienWhatsApp, '_blank', 'noopener,noreferrer');
+      if (!popup) {
+        // Repli si le navigateur bloque l'ouverture d'un nouvel onglet
+        window.location.assign(lienWhatsApp);
+      }
+    }
+
+    setConfirmation({
+      reference: referenceCommande,
+      lienWhatsApp,
+      messageWhatsApp,
+      totalAffiche: resumePanier.totalChiffre,
+      message:
+        'Merci ! Votre commande a été envoyée sur WhatsApp. Notre équipe vous répond dans quelques minutes pour la confirmation et la pro forma.',
+    });
+
+    setEnvoiEnCours(false);
+    onSucces?.({ reference: referenceCommande });
+  };
+
+  const reinitialiserEtFermer = () => {
+    setConfirmation(null);
+    setErreur('');
+    onFermer?.();
   };
 
   const classeInput =
@@ -161,37 +160,33 @@ export default function FormulaireCommande({
 
   const classeLabel = 'mb-2 block text-sm font-semibold text-forest-800';
 
-  const classeTypeClient = (actif) =>
-    `rounded-xl border px-4 py-3 text-sm font-semibold transition ${
-      actif
-        ? 'border-signal bg-forest-50 text-forest-800'
-        : 'border-forest-100 text-slate-muted hover:border-forest-200'
-    }`;
-
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <div className="max-h-[95vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white shadow-2xl">
         <div className="flex items-start justify-between border-b border-forest-100 px-6 py-5">
           <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-forest-50">
-              <ShoppingCart size={21} className="text-forest-700" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-50">
+              <MessageCircle size={21} className="text-emerald-700" />
             </div>
 
             <div>
               <h2 className="text-xl font-bold text-forest-800">
-                Finaliser ma commande
+                Commander sur WhatsApp
               </h2>
 
               <p className="mt-1 text-sm leading-relaxed text-slate-muted">
-                Renseignez vos coordonnées. Total articles avec prix :{' '}
-                <strong>{formaterFCFA(resumePanier.totalChiffre)}</strong>.
+                {confirmation
+                  ? `Total articles avec prix : ${formaterFCFA(confirmation.totalAffiche)}.`
+                  : resumePanier.uniquementSurDevis
+                  ? 'Demande de devis pour vos articles sélectionnés.'
+                  : `Total articles avec prix : ${formaterFCFA(resumePanier.totalChiffre)}.`}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={onFermer}
+            onClick={reinitialiserEtFermer}
             disabled={envoiEnCours}
             className="rounded-full p-2 text-slate-muted transition hover:bg-forest-50 hover:text-forest-700 disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Fermer"
@@ -201,13 +196,13 @@ export default function FormulaireCommande({
         </div>
 
         {confirmation ? (
-          <div className="px-6 py-8 text-center">
+          <div className="px-6 py-7 text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-50">
               <CheckCircle2 size={34} className="text-green-600" />
             </div>
 
             <h3 className="mt-5 text-xl font-bold text-forest-800">
-              Commande envoyée
+              Commande envoyée sur WhatsApp
             </h3>
 
             <p className="mt-3 text-sm leading-relaxed text-slate-muted">
@@ -226,10 +221,33 @@ export default function FormulaireCommande({
               </div>
             )}
 
+            {confirmation.messageWhatsApp && (
+              <div className="mt-4 rounded-xl border border-forest-100 bg-gray-50 p-3 text-left">
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-muted">
+                  Aperçu du message WhatsApp
+                </p>
+                <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-forest-900">
+                  {confirmation.messageWhatsApp}
+                </pre>
+              </div>
+            )}
+
+            {confirmation.lienWhatsApp && (
+              <a
+                href={confirmation.lienWhatsApp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800"
+              >
+                <MessageCircle size={18} />
+                Ouvrir WhatsApp
+              </a>
+            )}
+
             <button
               type="button"
-              onClick={onFermer}
-              className="mt-6 w-full rounded-full bg-forest-700 px-5 py-3 font-semibold text-white transition hover:bg-signal"
+              onClick={reinitialiserEtFermer}
+              className="mt-3 w-full rounded-full border border-forest-100 bg-white px-5 py-3 text-sm font-semibold text-forest-700 transition hover:bg-forest-50"
             >
               Fermer
             </button>
@@ -245,7 +263,7 @@ export default function FormulaireCommande({
               </div>
             )}
 
-            {resumePanier.contientSansPrix && (
+            {resumePanier.contientSansPrix && !resumePanier.uniquementSurDevis && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
                 Produits sur devis non inclus dans le total ({resumePanier.nbSansPrix}{' '}
                 article{resumePanier.nbSansPrix > 1 ? 's' : ''} sur devis).
@@ -253,51 +271,8 @@ export default function FormulaireCommande({
             )}
 
             <div>
-              <label className={classeLabel}>Vous êtes</label>
-
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => changerTypeClient('particulier')}
-                  className={classeTypeClient(typeClient === 'particulier')}
-                >
-                  Particulier
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => changerTypeClient('entreprise')}
-                  className={classeTypeClient(typeClient === 'entreprise')}
-                >
-                  Entreprise
-                </button>
-              </div>
-            </div>
-
-            {typeClient === 'entreprise' && (
-              <div>
-                <label htmlFor="commande-raison-sociale" className={classeLabel}>
-                  Nom commercial / Raison sociale
-                </label>
-
-                <input
-                  id="commande-raison-sociale"
-                  type="text"
-                  value={formulaire.raison_sociale}
-                  onChange={(event) =>
-                    modifier('raison_sociale', event.target.value)
-                  }
-                  placeholder="Ex. PLANETECH SARL"
-                  className={classeInput}
-                />
-              </div>
-            )}
-
-            <div>
               <label htmlFor="commande-nom" className={classeLabel}>
-                {typeClient === 'entreprise'
-                  ? 'Nom du responsable / contact'
-                  : 'Nom et prénom'}
+                Nom complet
               </label>
 
               <input
@@ -305,39 +280,38 @@ export default function FormulaireCommande({
                 type="text"
                 value={formulaire.nom}
                 onChange={(event) => modifier('nom', event.target.value)}
-                placeholder="Votre nom complet"
+                placeholder="Ex. Jean Kpoviessi"
                 className={classeInput}
               />
             </div>
 
             <div>
-              <label htmlFor="commande-email" className={classeLabel}>
-                Adresse email
+              <label htmlFor="commande-quartier" className={classeLabel}>
+                Adresse / Quartier
               </label>
 
               <input
-                id="commande-email"
-                type="email"
-                inputMode="email"
-                value={formulaire.email}
-                onChange={(event) => modifier('email', event.target.value)}
-                placeholder="vous@exemple.com"
+                id="commande-quartier"
+                type="text"
+                value={formulaire.quartier}
+                onChange={(event) => modifier('quartier', event.target.value)}
+                placeholder="Ex. Godomey, Calavi, Houeyiho, Cotonou"
                 className={classeInput}
               />
             </div>
 
             <div>
-              <label htmlFor="commande-telephone" className={classeLabel}>
-                Numéro de téléphone
+              <label htmlFor="commande-whatsapp" className={classeLabel}>
+                Numéro WhatsApp
               </label>
 
               <input
-                id="commande-telephone"
+                id="commande-whatsapp"
                 type="tel"
                 inputMode="tel"
-                value={formulaire.telephone}
-                onChange={(event) => modifier('telephone', event.target.value)}
-                placeholder="+229 01 64 54 99 59"
+                value={formulaire.whatsapp}
+                onChange={(event) => modifier('whatsapp', event.target.value)}
+                placeholder="Ex. 96 00 00 00 ou +229 01 96 00 00 00"
                 className={classeInput}
               />
             </div>
@@ -345,7 +319,7 @@ export default function FormulaireCommande({
             <div className="flex gap-3 pt-1">
               <button
                 type="button"
-                onClick={onFermer}
+                onClick={reinitialiserEtFermer}
                 disabled={envoiEnCours}
                 className="flex-1 rounded-full border border-forest-100 px-4 py-3 text-sm font-semibold text-forest-700 transition hover:bg-forest-50 disabled:opacity-50"
               >
@@ -355,9 +329,10 @@ export default function FormulaireCommande({
               <button
                 type="submit"
                 disabled={envoiEnCours}
-                className="flex-1 rounded-full bg-forest-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-signal disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-emerald-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {envoiEnCours ? 'Envoi en cours…' : 'Valider la commande'}
+                <MessageCircle size={17} />
+                {envoiEnCours ? 'Préparation…' : 'Commander sur WhatsApp'}
               </button>
             </div>
           </form>

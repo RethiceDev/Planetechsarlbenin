@@ -7,6 +7,7 @@ import {
   Minus,
   Trash2,
   ChevronRight,
+  MessageCircle,
 } from 'lucide-react';
 
 import Section from '@/components/ui/Section';
@@ -644,7 +645,7 @@ export default function Boutique() {
                         <p className="mt-1 text-xs font-bold text-emerald-800">
                           {pu !== null
                             ? `${formaterFCFA(pu * qteCalcul)} (${formaterFCFA(pu)} / u)`
-                            : 'Sur devis'}
+                            : 'Prix sur devis'}
                         </p>
 
                         <div className="mt-3 flex items-center justify-between">
@@ -723,9 +724,10 @@ export default function Boutique() {
                 setPanierOuvert(false);
                 setFormulaireCommandeOuvert(true);
               }}
-              className="w-full rounded-full bg-forest-700 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-signal"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800"
             >
-              Envoyer ma commande
+              <MessageCircle size={18} />
+              Commander sur WhatsApp
             </button>
 
             <button
@@ -755,9 +757,8 @@ export default function Boutique() {
         </h1>
         <p className="mt-4 max-w-prose leading-relaxed text-slate-muted">
           Les articles sont disponibles à la vente seule ou avec installation
-          par nos équipes. Sélectionnez vos articles et envoyez votre commande :
-          notre équipe vous transmettra la disponibilité, les prix et une
-          pro forma si nécessaire.
+          par nos équipes. Sélectionnez vos articles et envoyez votre commande
+          directement sur WhatsApp.
         </p>
       </Section>
 
@@ -893,10 +894,7 @@ export default function Boutique() {
               <>
                 <div className="space-y-14">
                   {catalogueOrganise.map((groupeCategorie) => (
-                    <section
-                      key={groupeCategorie.id}
-                      className="scroll-mt-24"
-                    >
+                    <section key={groupeCategorie.id} className="scroll-mt-24">
                       <div className="mb-8">
                         <div className="flex items-center gap-4">
                           <h2 className="font-display text-2xl font-bold text-forest-800 md:text-3xl">

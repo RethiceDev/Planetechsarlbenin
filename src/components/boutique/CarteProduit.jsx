@@ -8,6 +8,7 @@ import {
   Layers3,
   Copy,
   Check,
+  Share2,
 } from 'lucide-react';
 import {
   aUnPrix,
@@ -29,25 +30,24 @@ export default function CarteProduit({
   const [modalInterneOuvert, setModalInterneOuvert] = useState(false);
   const [lienCopie, setLienCopie] = useState(false);
 
-  if (!produit) return null;
-
   const estOuvert = Boolean(modalForceOuvert || modalInterneOuvert);
 
-  const nomProduit = obtenirNomProduit(produit);
-  const imageUrl = obtenirUrlImageProduit(produit);
-  const descriptionAffichee = obtenirDescriptionProduit(produit);
-  const prixNumerique = obtenirPrixNumerique(produit);
-  const produitAvecPrix = aUnPrix(produit);
+  const nomProduit = produit ? obtenirNomProduit(produit) : 'Produit PLANETECH';
+  const imageUrl = produit ? obtenirUrlImageProduit(produit) : null;
+  const descriptionAffichee = produit ? obtenirDescriptionProduit(produit) : '';
+  const prixNumerique = produit ? obtenirPrixNumerique(produit) : null;
+  const produitAvecPrix = produit ? aUnPrix(produit) : false;
 
   const affichagePrix = produitAvecPrix
     ? formaterFCFA(prixNumerique)
-    : 'Sur devis';
+    : 'Prix sur devis';
 
-  const sousCategorie = produit.sous_categorie;
+  const sousCategorie = produit?.sous_categorie;
   const categorie = sousCategorie?.category;
-  const estDisponible = Boolean(produit.stock ?? produit.disponible ?? true);
+  const estDisponible = Boolean(produit?.stock ?? produit?.disponible ?? true);
 
   const ouvrirModal = () => {
+    if (!produit) return;
     setModalInterneOuvert(true);
     onOuvrirProduit?.(produit);
   };
@@ -78,9 +78,11 @@ export default function CarteProduit({
     };
   }, [estOuvert]);
 
-  const copierLienProduit = async () => {
-    const urlDirecte = construireUrlProduit(produit);
+  if (!produit) return null;
 
+  const urlDirecte = construireUrlProduit(produit);
+
+  const copierLienProduit = async () => {
     try {
       if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(urlDirecte);
@@ -100,6 +102,12 @@ export default function CarteProduit({
     } catch {
       setLienCopie(false);
     }
+  };
+
+  const partagerLienWhatsApp = () => {
+    const texte = `Bonjour PLANETECH Sarl, voici ce produit : ${nomProduit}\n${urlDirecte}`;
+    const urlWa = `https://wa.me/?text=${encodeURIComponent(texte)}`;
+    window.open(urlWa, '_blank', 'noopener,noreferrer');
   };
 
   const ajouterDepuisCarte = () => {
@@ -131,7 +139,6 @@ export default function CarteProduit({
   return (
     <>
       <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
-        {/* Visuel du produit */}
         <div className="relative h-52 w-full overflow-hidden bg-emerald-50">
           {imageUrl ? (
             <img
@@ -181,7 +188,6 @@ export default function CarteProduit({
           </button>
         </div>
 
-        {/* Informations principales */}
         <div className="flex flex-1 flex-col p-5">
           {sousCategorie?.nom && (
             <span className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-700">
@@ -194,7 +200,13 @@ export default function CarteProduit({
           </h3>
 
           <div className="mt-5 flex items-center justify-between gap-2 border-t border-emerald-100 pt-4">
-            <span className="text-base font-bold text-emerald-800">
+            <span
+              className={
+                produitAvecPrix
+                  ? 'text-base font-bold text-emerald-800'
+                  : 'rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800'
+              }
+            >
               {affichagePrix}
             </span>
 
@@ -221,7 +233,6 @@ export default function CarteProduit({
         </div>
       </article>
 
-      {/* Modal fiche technique */}
       {estOuvert && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6"
@@ -235,7 +246,6 @@ export default function CarteProduit({
             className="relative flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-white/20 bg-white shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-            {/* En-tête */}
             <header className="relative flex shrink-0 items-center justify-between gap-4 bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-700 px-5 py-4 text-white sm:px-7 sm:py-5">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10">
@@ -265,10 +275,8 @@ export default function CarteProduit({
               </button>
             </header>
 
-            {/* Corps */}
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="grid grid-cols-1 lg:grid-cols-2">
-                {/* Colonne gauche */}
                 <div className="border-b border-emerald-100 bg-gradient-to-b from-emerald-50 to-white p-5 sm:p-7 lg:border-b-0 lg:border-r">
                   <div className="relative flex min-h-[230px] items-center justify-center overflow-hidden rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:min-h-[320px]">
                     {imageUrl ? (
@@ -308,7 +316,6 @@ export default function CarteProduit({
                     </h3>
                   </div>
 
-                  {/* Prix et disponibilité */}
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -340,7 +347,6 @@ export default function CarteProduit({
                     </div>
                   </div>
 
-                  {/* Copier le lien direct du produit */}
                   <div className="mt-4 flex flex-wrap gap-2.5">
                     <button
                       type="button"
@@ -359,10 +365,18 @@ export default function CarteProduit({
                         </>
                       )}
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={partagerLienWhatsApp}
+                      className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
+                    >
+                      <Share2 size={15} />
+                      <span>Partager sur WhatsApp</span>
+                    </button>
                   </div>
                 </div>
 
-                {/* Colonne droite : fiche technique */}
                 <div className="p-5 sm:p-7">
                   <div className="mb-5 flex items-start gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
@@ -382,7 +396,6 @@ export default function CarteProduit({
                     </div>
                   </div>
 
-                  {/* Catégorie et sous-catégorie */}
                   <div className="mb-5 rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
                     <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
                       Catégorisation du produit
@@ -411,7 +424,6 @@ export default function CarteProduit({
                     </div>
                   </div>
 
-                  {/* Description complète */}
                   <div className="relative overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-white p-5 shadow-sm sm:p-6">
                     <div
                       className="absolute bottom-0 left-0 top-0 w-1 bg-emerald-600"
@@ -432,7 +444,6 @@ export default function CarteProduit({
               </div>
             </div>
 
-            {/* Pied du modal */}
             <footer className="flex shrink-0 flex-col-reverse gap-3 border-t border-emerald-100 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-4">
               <button
                 type="button"
