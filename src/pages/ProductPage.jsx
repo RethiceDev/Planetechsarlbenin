@@ -21,6 +21,7 @@ import {
   obtenirNomProduit,
   obtenirPrixNumerique,
   obtenirUrlImageProduit,
+  slugifierTexte,
 } from '@/utils/produitHelper';
 
 export default function ProductPage() {
@@ -62,19 +63,25 @@ export default function ProductPage() {
 
   if (!produit) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold text-slate-900">Produit introuvable</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          Ce produit n&apos;est plus disponible ou le lien a changé.
-        </p>
-        <Link
-          to="/boutique"
-          className="mt-6 inline-flex items-center gap-2 rounded-full bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
-        >
-          <ArrowLeft size={16} />
-          Retour à la boutique
-        </Link>
-      </div>
+      <>
+        <title>Produit introuvable | PLANETECH SarL</title>
+        <meta name="robots" content="noindex, follow" />
+        <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+          <h1 className="text-2xl font-bold text-slate-900">
+            Produit introuvable
+          </h1>
+          <p className="mt-2 text-sm text-slate-500">
+            Ce produit n&apos;est plus disponible ou le lien a changé.
+          </p>
+          <Link
+            to="/boutique"
+            className="mt-6 inline-flex items-center gap-2 rounded-full bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            <ArrowLeft size={16} />
+            Retour à la boutique
+          </Link>
+        </div>
+      </>
     );
   }
 
@@ -91,9 +98,18 @@ export default function ProductPage() {
   const categorie = sousCategorie?.category;
   const urlCanonique = construireUrlProduit(produit, true);
 
-  const metaDescription = description
-    ? description.replace(/\s+/g, ' ').trim().slice(0, 155)
-    : `Commandez ${nomProduit} chez PLANETECH SarL au Bénin. Disponible à Cotonou et Ouidah.`;
+  const titreSeo = `${nomProduit} à Cotonou | PLANETECH SarL`;
+
+  const descriptionNettoyee =
+    description && description !== 'Aucune description disponible pour ce produit.'
+      ? description.replace(/\s+/g, ' ').trim()
+      : `${nomProduit} disponible à Cotonou et au Bénin chez PLANETECH SarL.`;
+
+  const suffixeLocal = ' — Cotonou, Bénin (PLANETECH SarL)';
+  const metaDescription =
+    descriptionNettoyee.length + suffixeLocal.length <= 160
+      ? `${descriptionNettoyee}${suffixeLocal}`
+      : `${descriptionNettoyee.slice(0, 157 - suffixeLocal.length).trim()}...${suffixeLocal}`;
 
   const ajouterAuPanier = () => {
     if (!estDisponible || !produit) return;
@@ -142,16 +158,39 @@ export default function ProductPage() {
     window.open(urlWa, '_blank', 'noopener,noreferrer');
   };
 
+  const origineSite = (() => {
+    try {
+      return new URL(urlCanonique).origin;
+    } catch {
+      return 'https://planetechsarl.com';
+    }
+  })();
+
+  const breadcrumbItems = [
+    { name: 'Accueil', item: `${origineSite}/` },
+    { name: 'Boutique', item: `${origineSite}/boutique` },
+    ...(categorie?.nom
+      ? [
+          {
+            name: categorie.nom,
+            item: `${origineSite}/boutique/${slugifierTexte(categorie.nom)}`,
+          },
+        ]
+      : []),
+    { name: nomProduit, item: urlCanonique },
+  ];
+
   const jsonLdProduct = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: nomProduit,
-    description,
+    description: descriptionNettoyee,
     image: imageUrl ? [imageUrl] : undefined,
     sku: String(produit.id ?? slug),
+    category: sousCategorie?.nom || categorie?.nom || undefined,
     brand: {
       '@type': 'Brand',
-      name: produit?.marque || 'Atlantic',
+      name: produit?.marque || 'PLANETECH',
     },
     offers: {
       '@type': 'Offer',
@@ -163,21 +202,37 @@ export default function ProductPage() {
       availability: estDisponible
         ? 'https://schema.org/InStock'
         : 'https://schema.org/OutOfStock',
-      areaServed: {
-        '@type': 'City',
-        name: 'Cotonou',
-      },
+      areaServed: [
+        { '@type': 'City', name: 'Cotonou' },
+        { '@type': 'Country', name: 'Benin' },
+      ],
     },
+  };
+
+  const jsonLdBreadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: breadcrumbItems.map((entry, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: entry.name,
+      item: entry.item,
+    })),
   };
 
   return (
     <>
-      <title>{`${nomProduit} | PLANETECH SarL`}</title>
+      <title>{titreSeo}</title>
       <meta name="description" content={metaDescription} />
+      <meta name="robots" content="index, follow" />
       <link rel="canonical" href={urlCanonique} />
-      <meta property="og:title" content={nomProduit} />
+      <meta property="og:type" content="product" />
+      <meta property="og:locale" content="fr_BJ" />
+      <meta property="og:site_name" content="PLANETECH SarL" />
+      <meta property="og:title" content={titreSeo} />
       <meta property="og:description" content={metaDescription} />
       {imageUrl && <meta property="og:image" content={imageUrl} />}
+      {imageUrl && <meta property="og:image:alt" content={nomProduit} />}
       <meta property="og:url" content={urlCanonique} />
 
       <PanierDrawer
@@ -191,6 +246,10 @@ export default function ProductPage() {
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdProduct) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdBreadcrumb) }}
         />
 
         <Link
@@ -207,7 +266,8 @@ export default function ProductPage() {
               {imageUrl ? (
                 <img
                   src={imageUrl}
-                  alt={nomProduit}
+                  alt={`${nomProduit} - PLANETECH SarL Cotonou`}
+                  loading="eager"
                   className="max-h-80 w-full object-contain"
                 />
               ) : (
