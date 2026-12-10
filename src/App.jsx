@@ -8,6 +8,7 @@ import WhatsAppFlottant from '@/components/ui/WhatsAppFlottant';
 import Accueil from '@/pages/Accueil';
 import APropos from '@/pages/APropos';
 import Boutique from '@/pages/Boutique';
+import ProductPage from '@/pages/ProductPage';
 import Contact from '@/pages/Contact';
 import Realisations from '@/pages/Realisations';
 import NotFound from '@/pages/NotFound';
@@ -39,6 +40,13 @@ export default function App() {
           <Route path="/a-propos" element={<APropos />} />
 
           <Route path="/boutique" element={<Boutique />} />
+          <Route path="/boutique/:categorieSlug" element={<Boutique />} />
+          <Route
+            path="/boutique/:categorieSlug/:sousCategorieSlug"
+            element={<Boutique />}
+          />
+
+          <Route path="/produit/:slug" element={<ProductPage />} />
 
           <Route path="/contact" element={<Contact />} />
 

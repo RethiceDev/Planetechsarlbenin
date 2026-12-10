@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ShoppingCart,
   X,
@@ -20,13 +20,12 @@ import AppelDevis from '@/components/home/AppelDevis';
 import {
   listerProduits,
   listerCategories,
-  obtenirProduit,
   PRODUITS_PAR_PAGE,
 } from '@/services/produitService';
 import {
   aUnPrix,
+  construireUrlProduit,
   formaterFCFA,
-  genererSlugProduit,
   obtenirNomProduit,
   obtenirPrixNumerique,
   obtenirUrlImageProduit,
@@ -100,11 +99,15 @@ function trouverIdSousCategorieDepuisSlug(sousCategories, slugOuId) {
 }
 
 export default function Boutique() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { categorieSlug, sousCategorieSlug } = useParams();
+  const [searchParams] = useSearchParams();
 
-  const categorieParam = searchParams.get('categorie') || 'toutes';
-  const sousCategorieParam = searchParams.get('sous_categorie') || 'toutes';
-  const produitParam = searchParams.get('produit') || '';
+  const categorieParam =
+    categorieSlug || searchParams.get('categorie') || 'toutes';
+  const sousCategorieParam =
+    sousCategorieSlug || searchParams.get('sous_categorie') || 'toutes';
+  const ancienProduitParam = searchParams.get('produit') || '';
 
   const [produits, setProduits] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -120,7 +123,15 @@ export default function Boutique() {
   const [recherche, setRecherche] = useState('');
   const [rechercheDebounce, setRechercheDebounce] = useState('');
   const [page, setPage] = useState(1);
-  const [produitActifModal, setProduitActifModal] = useState(null);
+
+  // Redirection propre des anciens liens ?produit=... vers /produit/:slug
+  useEffect(() => {
+    if (ancienProduitParam) {
+      navigate(`/produit/${encodeURIComponent(ancienProduitParam)}`, {
+        replace: true,
+      });
+    }
+  }, [ancienProduitParam, navigate]);
 
   const categorieActive = useMemo(
     () =>
@@ -177,24 +188,20 @@ export default function Boutique() {
     [categories]
   );
 
-  const mettreAJourUrl = useCallback(
-    (nextCatId, nextSousCatId, nextProduitSlug) => {
-      const params = new URLSearchParams();
+  const mettreAJourUrlBoutique = useCallback(
+    (nextCatId, nextSousCatId) => {
       const slugCat = construireSlugCategorie(nextCatId);
       const slugSousCat = construireSlugSousCategorie(nextCatId, nextSousCatId);
 
-      if (slugCat) {
-        params.set('categorie', slugCat);
+      if (slugCat && slugSousCat) {
+        navigate(`/boutique/${slugCat}/${slugSousCat}`);
+      } else if (slugCat) {
+        navigate(`/boutique/${slugCat}`);
+      } else {
+        navigate('/boutique');
       }
-      if (slugSousCat) {
-        params.set('sous_categorie', slugSousCat);
-      }
-      if (nextProduitSlug) {
-        params.set('produit', String(nextProduitSlug));
-      }
-      setSearchParams(params, { replace: false });
     },
-    [setSearchParams, construireSlugCategorie, construireSlugSousCategorie]
+    [navigate, construireSlugCategorie, construireSlugSousCategorie]
   );
 
   const selectionnerCategorie = (id) => {
@@ -202,14 +209,14 @@ export default function Boutique() {
     setCategorie(catStr);
     setSousCategorie('toutes');
     setPage(1);
-    mettreAJourUrl(catStr, 'toutes', produitParam || '');
+    mettreAJourUrlBoutique(catStr, 'toutes');
   };
 
   const selectionnerSousCategorie = (id) => {
     const sousCatStr = String(id);
     setSousCategorie(sousCatStr);
     setPage(1);
-    mettreAJourUrl(categorie, sousCatStr, produitParam || '');
+    mettreAJourUrlBoutique(categorie, sousCatStr);
   };
 
   const changerRecherche = (valeur) => {
@@ -227,63 +234,13 @@ export default function Boutique() {
     });
   };
 
-  const ouvrirModalProduit = useCallback(
+  const ouvrirPageProduit = useCallback(
     (produit) => {
       if (!produit) return;
-      setProduitActifModal(produit);
-      const slug = genererSlugProduit(produit);
-      mettreAJourUrl(categorie, sousCategorie, slug);
+      navigate(construireUrlProduit(produit, false));
     },
-    [categorie, sousCategorie, mettreAJourUrl]
+    [navigate]
   );
-
-  const fermerModalProduit = useCallback(() => {
-    setProduitActifModal(null);
-    mettreAJourUrl(categorie, sousCategorie, '');
-  }, [categorie, sousCategorie, mettreAJourUrl]);
-
-  useEffect(() => {
-    if (!produitParam) {
-      setProduitActifModal(null);
-      return;
-    }
-
-    const dansListe = produits.find(
-      (p) =>
-        genererSlugProduit(p) === produitParam ||
-        slugifierTexte(obtenirNomProduit(p)) === produitParam ||
-        String(p.id) === produitParam
-    );
-
-    if (dansListe) {
-      setProduitActifModal(dansListe);
-      return;
-    }
-
-    let annule = false;
-    const controller = new AbortController();
-
-    obtenirProduit(produitParam, { signal: controller.signal })
-      .then((trouve) => {
-        if (annule) return;
-        if (trouve) {
-          setProduitActifModal(trouve);
-        } else {
-          setProduitActifModal(null);
-          mettreAJourUrl(categorie, sousCategorie, '');
-        }
-      })
-      .catch((err) => {
-        if (annule || estAnnulation(err)) return;
-        setProduitActifModal(null);
-        mettreAJourUrl(categorie, sousCategorie, '');
-      });
-
-    return () => {
-      annule = true;
-      controller.abort();
-    };
-  }, [produitParam, produits, categorie, sousCategorie, mettreAJourUrl]);
 
   const [chargementCategories, setChargementCategories] = useState(true);
   const [chargementProduits, setChargementProduits] = useState(true);
@@ -915,23 +872,14 @@ export default function Boutique() {
                             </div>
 
                             <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                              {sousCat.produits.map((produit) => {
-                                const estCeProduitOuvert =
-                                  produitActifModal &&
-                                  String(produitActifModal.id) ===
-                                    String(produit.id);
-
-                                return (
-                                  <CarteProduit
-                                    key={produit.id}
-                                    produit={produit}
-                                    onAjouterPanier={ajouterAuPanier}
-                                    onOuvrirProduit={ouvrirModalProduit}
-                                    onFermerProduit={fermerModalProduit}
-                                    modalForceOuvert={Boolean(estCeProduitOuvert)}
-                                  />
-                                );
-                              })}
+                              {sousCat.produits.map((produit) => (
+                                <CarteProduit
+                                  key={produit.id}
+                                  produit={produit}
+                                  onAjouterPanier={ajouterAuPanier}
+                                  onOuvrirProduit={ouvrirPageProduit}
+                                />
+                              ))}
                             </div>
                           </div>
                         ))}
@@ -949,19 +897,6 @@ export default function Boutique() {
                 />
               </>
             )}
-
-            {produitActifModal &&
-              !produits.some(
-                (p) => String(p.id) === String(produitActifModal.id)
-              ) && (
-                <CarteProduit
-                  produit={produitActifModal}
-                  onAjouterPanier={ajouterAuPanier}
-                  onOuvrirProduit={ouvrirModalProduit}
-                  onFermerProduit={fermerModalProduit}
-                  modalForceOuvert={true}
-                />
-              )}
           </main>
         </div>
 

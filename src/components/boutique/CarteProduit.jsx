@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ShoppingCart,
   Info,
@@ -9,6 +10,7 @@ import {
   Copy,
   Check,
   Share2,
+  ExternalLink,
 } from 'lucide-react';
 import {
   aUnPrix,
@@ -80,7 +82,8 @@ export default function CarteProduit({
 
   if (!produit) return null;
 
-  const urlDirecte = construireUrlProduit(produit);
+  const cheminProduit = construireUrlProduit(produit, false);
+  const urlDirecte = construireUrlProduit(produit, true);
 
   const copierLienProduit = async () => {
     try {
@@ -140,28 +143,30 @@ export default function CarteProduit({
     <>
       <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
         <div className="relative h-52 w-full overflow-hidden bg-emerald-50">
-          {imageUrl ? (
-            <img
-              src={imageUrl}
-              alt={nomProduit}
-              loading="lazy"
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-              onError={(event) => {
-                event.currentTarget.style.display = 'none';
-                const fallback =
-                  event.currentTarget.parentElement?.querySelector(
-                    '[data-photo-fallback]'
-                  );
-                fallback?.classList.remove('hidden');
-              }}
-            />
-          ) : null}
+          <Link to={cheminProduit} className="block h-full w-full">
+            {imageUrl ? (
+              <img
+                src={imageUrl}
+                alt={nomProduit}
+                loading="lazy"
+                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                onError={(event) => {
+                  event.currentTarget.style.display = 'none';
+                  const fallback =
+                    event.currentTarget.parentElement?.parentElement?.querySelector(
+                      '[data-photo-fallback]'
+                    );
+                  fallback?.classList.remove('hidden');
+                }}
+              />
+            ) : null}
+          </Link>
 
           <div
             data-photo-fallback
             className={`${
               imageUrl ? 'hidden' : 'flex'
-            } absolute inset-0 items-center justify-center text-sm text-slate-500`}
+            } pointer-events-none absolute inset-0 items-center justify-center text-sm text-slate-500`}
           >
             Photo non disponible
           </div>
@@ -169,7 +174,7 @@ export default function CarteProduit({
           <LogoPlanetech />
 
           {categorie?.nom && (
-            <span className="absolute bottom-3 left-3 z-10 rounded-full border border-white/70 bg-white/95 px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-sm backdrop-blur">
+            <span className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-full border border-white/70 bg-white/95 px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-sm backdrop-blur">
               {categorie.nom}
             </span>
           )}
@@ -196,7 +201,9 @@ export default function CarteProduit({
           )}
 
           <h3 className="text-lg font-bold leading-snug text-emerald-950">
-            {nomProduit}
+            <Link to={cheminProduit} className="hover:text-emerald-700 hover:underline">
+              {nomProduit}
+            </Link>
           </h3>
 
           <div className="mt-5 flex items-center justify-between gap-2 border-t border-emerald-100 pt-4">
@@ -374,6 +381,15 @@ export default function CarteProduit({
                       <Share2 size={15} />
                       <span>Partager sur WhatsApp</span>
                     </button>
+
+                    <Link
+                      to={cheminProduit}
+                      onClick={fermerModal}
+                      className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-4 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-50"
+                    >
+                      <ExternalLink size={15} />
+                      <span>Page dédiée</span>
+                    </Link>
                   </div>
                 </div>
 

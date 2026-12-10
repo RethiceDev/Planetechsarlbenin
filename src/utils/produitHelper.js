@@ -1,6 +1,9 @@
 export const NUMERO_WHATSAPP_PLANETEK = '2290168681885';
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '');
+const SITE_URL = (
+  import.meta.env.VITE_SITE_URL || 'https://planetechsarl.com'
+).replace(/\/+$/, '');
 
 /**
  * Nettoie un numéro de téléphone / WhatsApp pour wa.me (chiffres uniquement, indicatif 229 par défaut au Bénin).
@@ -52,7 +55,7 @@ export function genererSlugProduit(produit) {
 }
 
 /**
- * Extrait l'ID numérique d'un paramètre ?produit=onduleur-1000va-6 ou ?produit=6.
+ * Extrait l'ID numérique d'un paramètre ou slug produit (ex: onduleur-1000va-6 ou 6).
  */
 export function extraireIdDepuisParamProduit(param) {
   if (!param) return null;
@@ -139,12 +142,26 @@ export function obtenirNomProduit(produit) {
 }
 
 /**
- * Construit l'URL directe vers la boutique avec le produit sélectionné.
+ * Retourne le chemin relatif propre vers la fiche produit (ex. /produit/cable-anti-feu-...-2112).
  */
-export function construireUrlProduit(produit) {
+export function construireCheminProduit(produit) {
   const slug = genererSlugProduit(produit);
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}/boutique?produit=${encodeURIComponent(slug)}`;
+  return `/produit/${encodeURIComponent(slug)}`;
+}
+
+/**
+ * Construit l'URL propre vers la fiche produit (relative par défaut, ou absolue si absolue = true).
+ */
+export function construireUrlProduit(produit, absolue = false) {
+  const chemin = construireCheminProduit(produit);
+  if (!absolue) return chemin;
+
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : SITE_URL;
+
+  return `${String(origin).replace(/\/+$/, '')}${chemin}`;
 }
 
 /**
@@ -162,9 +179,6 @@ export function slugifierTexte(texte, fallback = 'element') {
   return propre || fallback;
 }
 
-/**
- * Génère le message WhatsApp structuré pour une commande ou une demande de devis.
- */
 /**
  * Génère le message WhatsApp structuré pour une commande ou une demande de devis.
  */
