@@ -5,6 +5,27 @@ const SITE_URL = (
   import.meta.env.VITE_SITE_URL || 'https://planetechsarl.com'
 ).replace(/\/+$/, '');
 
+const MOTS_VIDES_SLUGS = new Set([
+  'le',
+  'la',
+  'les',
+  'l',
+  'un',
+  'une',
+  'des',
+  'de',
+  'du',
+  'pour',
+  'et',
+  'en',
+  'a',
+  'au',
+  'aux',
+  'avec',
+  'sur',
+  'par',
+]);
+
 /**
  * Nettoie un numéro de téléphone / WhatsApp pour wa.me (chiffres uniquement, indicatif 229 par défaut au Bénin).
  */
@@ -39,19 +60,61 @@ export function construireLienWhatsAppPlanetech(message) {
 }
 
 /**
- * Génère un slug lisible à partir du nom d'un produit.
+ * Génère un slug court et propre (max 6 mots + "-cotonou") sans ID à la fin ni doublons.
+ * Exemple :
+ * "BLUEGATE 2000VA : L'onduleur puissant pour une alimentation continue et sûre"
+ * -> "bluegate-2000va-onduleur-alimentation-continue-sure-cotonou"
  */
-export function genererSlugProduit(produit) {
+export function genererSlugProduit(produit, maxMots = 6) {
+  if (produit && typeof produit === 'object' && produit.slug) {
+    return String(produit.slug)
+      .trim()
+      .toLowerCase()
+      .replace(/^\/+|\/+$/g, '');
+  }
+
   const nom = String(produit?.name ?? produit?.nom ?? 'produit').trim();
+
   const base = nom
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/-cotonou(?=-\d+|$)/g, '')
+    .replace(/-\d+$/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
-  const slug = base || 'produit';
-  return produit?.id ? `${slug}-${produit.id}` : slug;
+  const mots = base.split('-').filter(Boolean);
+  const filtres = [];
+  const vus = new Set();
+
+  for (const mot of mots) {
+    if (mot === 'cotonou') continue;
+    if (vus.has(mot)) continue;
+
+    // Garde les mots vides seulement si on a encore de la place après avoir filtré
+    if (MOTS_VIDES_SLUGS.has(mot) && filtres.length >= maxMots - 2) {
+      continue;
+    }
+
+    vus.add(mot);
+    filtres.push(mot);
+
+    if (filtres.length >= maxMots) break;
+  }
+
+  // Si tous les mots étaient filtrés, reprend les premiers tokens bruts sans doublon
+  if (filtres.length === 0) {
+    for (const mot of mots) {
+      if (mot === 'cotonou' || vus.has(mot)) continue;
+      vus.add(mot);
+      filtres.push(mot);
+      if (filtres.length >= maxMots) break;
+    }
+  }
+
+  const slugCourt = filtres.length > 0 ? filtres.join('-') : 'produit';
+  return `${slugCourt}-cotonou`;
 }
 
 /**
@@ -142,7 +205,7 @@ export function obtenirNomProduit(produit) {
 }
 
 /**
- * Retourne le chemin relatif propre vers la fiche produit (ex. /produit/cable-anti-feu-...-2112).
+ * Retourne le chemin relatif propre vers la fiche produit (ex. /produit/bluegate-2000va-onduleur-alimentation-continue-sure-cotonou).
  */
 export function construireCheminProduit(produit) {
   const slug = genererSlugProduit(produit);

@@ -1,6 +1,10 @@
 import { api, USE_MOCK_API } from './api';
 import { PRODUITS } from '@/data/produits';
-import { extraireIdDepuisParamProduit, genererSlugProduit } from '@/utils/produitHelper';
+import {
+  extraireIdDepuisParamProduit,
+  genererSlugProduit,
+  slugifierTexte,
+} from '@/utils/produitHelper';
 
 export const PRODUITS_PAR_PAGE = 24;
 
@@ -24,6 +28,23 @@ function normaliserPagination(payload, pageDemandee, parPageDemande) {
     parPage: payload?.per_page ?? parPageDemande,
     liens: payload?.links ?? [],
   };
+}
+
+function correspondAuSlug(produit, slugCible) {
+  if (!produit || !slugCible) return false;
+  const propre = String(slugCible).trim().toLowerCase();
+
+  if (produit.slug && String(produit.slug).trim().toLowerCase() === propre) {
+    return true;
+  }
+
+  if (genererSlugProduit(produit).toLowerCase() === propre) {
+    return true;
+  }
+
+  const nomSlug = slugifierTexte(produit.name || produit.nom || '');
+  const sansCotonou = propre.replace(/-cotonou$/i, '');
+  return nomSlug === sansCotonou;
 }
 
 export async function listerProduits({
@@ -135,35 +156,75 @@ export async function listerCategories({ signal } = {}) {
 }
 
 /**
- * Récupère un produit par ID ou slug-ID sans planter s'il est introuvable.
- * GET /api/produits/{id}
+ * Récupère un produit par ID, slug-ID ou slug court sans ID.
  */
 export async function obtenirProduit(identifiant, { signal } = {}) {
   if (!identifiant) return null;
 
-  const idNumerique = extraireIdDepuisParamProduit(identifiant);
+  const propre = String(identifiant).trim();
+  const idNumerique = extraireIdDepuisParamProduit(propre);
 
   if (USE_MOCK_API) {
     return (
       PRODUITS.find(
         (produit) =>
           (idNumerique !== null && Number(produit.id) === idNumerique) ||
-          genererSlugProduit(produit) === String(identifiant)
+          correspondAuSlug(produit, propre)
       ) || null
     );
   }
 
-  if (idNumerique === null) {
-    return null;
+  // 1. Si un ID numérique est présent (ex. ...-7805 ou 7805), requête directe par ID
+  if (idNumerique !== null) {
+    try {
+      const { data } = await api.get(`/produits/${idNumerique}`, { signal });
+      const produit = data?.data ?? data;
+      if (produit && typeof produit === 'object' && produit.id) {
+        return produit;
+      }
+    } catch (error) {
+      if (error?.response?.status !== 404) {
+        throw error;
+      }
+    }
   }
 
+  // 2. Sinon (slug court sans ID), recherche par mots-clés et correspondance de slug
+  const motsCles = propre
+    .toLowerCase()
+    .replace(/-cotonou$/i, '')
+    .split('-')
+    .filter((m) => m.length > 1)
+    .slice(0, 4)
+    .join(' ');
+
   try {
-    const { data } = await api.get(`/produits/${idNumerique}`, { signal });
-    const produit = data?.data ?? data;
-    if (!produit || typeof produit !== 'object' || !produit.id) {
-      return null;
+    const { data } = await api.get('/produits', {
+      params: {
+        page: 1,
+        per_page: 50,
+        ...(motsCles ? { search: motsCles } : {}),
+      },
+      signal,
+    });
+
+    const liste = Array.isArray(data) ? data : data?.data ?? [];
+    const trouvee = liste.find((p) => correspondAuSlug(p, propre));
+    if (trouvee) return trouvee;
+
+    // Fallback large si la recherche ciblée n'a pas retourné le slug exact
+    if (motsCles) {
+      const { data: dataLarge } = await api.get('/produits', {
+        params: { page: 1, per_page: 100 },
+        signal,
+      });
+      const listeLarge = Array.isArray(dataLarge)
+        ? dataLarge
+        : dataLarge?.data ?? [];
+      return listeLarge.find((p) => correspondAuSlug(p, propre)) || null;
     }
-    return produit;
+
+    return null;
   } catch (error) {
     if (error?.response?.status === 404) {
       return null;
