@@ -16,12 +16,7 @@ const PARTENAIRES = [
     logo: 'telecom.png',
     site_web: 'https://www.benintelecoms.bj/',
   },
-  {
-    id: 3,
-    nom: 'SBIN',
-    logo: 'https://www.google.com/s2/favicons?domain=sbin.bj&sz=128',
-    site_web: 'https://www.sbin.bj/',
-  },
+  
   {
     id: 4,
     nom: 'NETIS Togo',
@@ -145,6 +140,27 @@ const PARTENAIRES = [
     id: 21,
     nom: 'VINCI Energies Bénin',
     logo: 'https://www.google.com/s2/favicons?domain=vinci-energies.com&sz=128',
+    site_web: 'https://www.vinci-energies.com/',
+  },
+
+    {
+    id: 22,
+    nom: 'Celtiis Bénin',
+    logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRlqpWxOz-Eqc8fEnGxMBlQ0Eiwys3IOmIJlmq94QpINQ&s=10',
+    site_web: 'https://www.celtiis.bj/',
+  },
+
+  {
+    id: 23,
+    nom: 'Niger Télécom',
+    logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRQaabcCQiKtS-MB_z7TRV2-g93sNDjz89KFhq6V8p-ng&s=10',
+    site_web: 'https://www.nigertelecoms.ne/',
+  },
+
+  {
+    id: 24,
+    nom: 'VINCI Dakar',
+    logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTqVOYcNFL6HJrSSEHJenbZaa9uToK0fOWTqGsM2BbObg&s=10',
     site_web: 'https://www.vinci-energies.com/',
   },
 ];
