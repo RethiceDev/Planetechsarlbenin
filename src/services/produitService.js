@@ -161,20 +161,22 @@ export async function listerCategories({ signal } = {}) {
 export async function obtenirProduit(identifiant, { signal } = {}) {
   if (!identifiant) return null;
 
-  const propre = String(identifiant).trim();
-  const idNumerique = extraireIdDepuisParamProduit(propre);
+  const cible = decodeURIComponent(String(identifiant)).trim().toLowerCase();
+  const idNumerique = extraireIdDepuisParamProduit(cible);
+
+  const correspondAuProduit = (produit) => {
+    if (!produit || typeof produit !== 'object') return false;
+    if (idNumerique !== null && Number(produit.id) === idNumerique) return true;
+    if (String(produit.id).toLowerCase() === cible) return true;
+    if (produit.slug && String(produit.slug).toLowerCase() === cible) return true;
+    return genererSlugProduit(produit).toLowerCase() === cible;
+  };
 
   if (USE_MOCK_API) {
-    return (
-      PRODUITS.find(
-        (produit) =>
-          (idNumerique !== null && Number(produit.id) === idNumerique) ||
-          correspondAuSlug(produit, propre)
-      ) || null
-    );
+    return PRODUITS.find(correspondAuProduit) || null;
   }
 
-  // 1. Si un ID numérique est présent (ex. ...-7805 ou 7805), requête directe par ID
+  // 1. Si on a un ID numérique, tenter l'endpoint direct /api/produits/{id}
   if (idNumerique !== null) {
     try {
       const { data } = await api.get(`/produits/${idNumerique}`, { signal });
@@ -183,48 +185,20 @@ export async function obtenirProduit(identifiant, { signal } = {}) {
         return produit;
       }
     } catch (error) {
-      if (error?.response?.status !== 404) {
+      if (error?.response?.status && error.response.status !== 404) {
         throw error;
       }
     }
   }
 
-  // 2. Sinon (slug court sans ID), recherche par mots-clés et correspondance de slug
-  const motsCles = propre
-    .toLowerCase()
-    .replace(/-cotonou$/i, '')
-    .split('-')
-    .filter((m) => m.length > 1)
-    .slice(0, 4)
-    .join(' ');
-
+  // 2. Repli : rechercher le produit par slug dans la liste retournée par l'API
   try {
     const { data } = await api.get('/produits', {
-      params: {
-        page: 1,
-        per_page: 50,
-        ...(motsCles ? { search: motsCles } : {}),
-      },
+      params: { per_page: 200, search: cible.replace(/-cotonou$/, '').replace(/-/g, ' ') },
       signal,
     });
-
     const liste = Array.isArray(data) ? data : data?.data ?? [];
-    const trouvee = liste.find((p) => correspondAuSlug(p, propre));
-    if (trouvee) return trouvee;
-
-    // Fallback large si la recherche ciblée n'a pas retourné le slug exact
-    if (motsCles) {
-      const { data: dataLarge } = await api.get('/produits', {
-        params: { page: 1, per_page: 100 },
-        signal,
-      });
-      const listeLarge = Array.isArray(dataLarge)
-        ? dataLarge
-        : dataLarge?.data ?? [];
-      return listeLarge.find((p) => correspondAuSlug(p, propre)) || null;
-    }
-
-    return null;
+    return liste.find(correspondAuProduit) || null;
   } catch (error) {
     if (error?.response?.status === 404) {
       return null;
