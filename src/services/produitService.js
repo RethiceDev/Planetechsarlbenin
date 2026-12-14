@@ -5,6 +5,7 @@ import {
   genererSlugProduit,
   slugifierTexte,
 } from '@/utils/produitHelper';
+import { genererSlugCourtCotonou, resoudreSlugProduit } from '../utils/slugProduit';
 
 export const PRODUITS_PAR_PAGE = 24;
 
@@ -161,40 +162,51 @@ export async function listerCategories({ signal } = {}) {
 export async function obtenirProduit(identifiant, { signal } = {}) {
   if (!identifiant) return null;
 
-  const cible = decodeURIComponent(String(identifiant)).trim().toLowerCase();
-  const idNumerique = extraireIdDepuisParamProduit(cible);
+  const brut = decodeURIComponent(String(identifiant)).trim().toLowerCase();
+  const { slugCanonique } = resoudreSlugProduit(brut);
+  const cibles = new Set([brut, slugCanonique].filter(Boolean));
+  const idNumerique = extraireIdDepuisParamProduit(brut);
 
   const correspondAuProduit = (produit) => {
     if (!produit || typeof produit !== 'object') return false;
     if (idNumerique !== null && Number(produit.id) === idNumerique) return true;
-    if (String(produit.id).toLowerCase() === cible) return true;
-    if (produit.slug && String(produit.slug).toLowerCase() === cible) return true;
-    return genererSlugProduit(produit).toLowerCase() === cible;
+    if (produit.slug && cibles.has(String(produit.slug).trim().toLowerCase())) return true;
+
+    const nomProduit = produit.nom || produit.name || '';
+    if (nomProduit) {
+      const slugCalcule = genererSlugCourtCotonou(nomProduit).toLowerCase();
+      if (cibles.has(slugCalcule)) return true;
+    }
+
+    return false;
   };
 
   if (USE_MOCK_API) {
     return PRODUITS.find(correspondAuProduit) || null;
   }
 
-  // 1. Si on a un ID numérique, tenter l'endpoint direct /api/produits/{id}
-  if (idNumerique !== null) {
-    try {
-      const { data } = await api.get(`/produits/${idNumerique}`, { signal });
-      const produit = data?.data ?? data;
-      if (produit && typeof produit === 'object' && produit.id) {
-        return produit;
-      }
-    } catch (error) {
-      if (error?.response?.status && error.response.status !== 404) {
-        throw error;
-      }
+  // 1. Appel direct par slug ou ID numérique
+  try {
+    const { data } = await api.get(`/produits/${encodeURIComponent(slugCanonique || brut)}`, { signal });
+    const produit = data?.data ?? data;
+    if (produit && typeof produit === 'object' && (produit.id || produit.name || produit.nom)) {
+      return produit;
+    }
+  } catch (error) {
+    if (error?.response?.status && error.response.status !== 404) {
+      throw error;
     }
   }
 
-  // 2. Repli : rechercher le produit par slug dans la liste retournée par l'API
+  // 2. Repli sur la liste /produits (max per_page=100 selon validation Laravel)
   try {
+    const motsCles = (slugCanonique || brut)
+      .replace(/-cotonou$/, '')
+      .replace(/-/g, ' ')
+      .trim();
+
     const { data } = await api.get('/produits', {
-      params: { per_page: 200, search: cible.replace(/-cotonou$/, '').replace(/-/g, ' ') },
+      params: { per_page: 100, search: motsCles },
       signal,
     });
     const liste = Array.isArray(data) ? data : data?.data ?? [];
